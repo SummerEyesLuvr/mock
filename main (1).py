@@ -1,8 +1,9 @@
 import os
 import json
 import anthropic
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from typing import Optional
 
@@ -11,8 +12,10 @@ app = FastAPI(title="QueueStorm Ticket Sorter")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_methods=["*"],
+    allow_credentials=False,       # must be False when allow_origins=["*"]
+    allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
+    expose_headers=["*"],
 )
 
 client = anthropic.Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
@@ -57,7 +60,7 @@ department must be one of:
   payments_ops          — for: payment_failed
   fraud_risk            — for: phishing_or_social_engineering
 
-agent_summary: one or two neutral sentences describing the ticket. 
+agent_summary: one or two neutral sentences describing the ticket.
 CRITICAL SAFETY RULE: NEVER ask or suggest the customer to share their PIN, OTP, password, or full card number.
 
 human_review_required: true if severity is critical OR case_type is phishing_or_social_engineering
@@ -77,6 +80,11 @@ Respond with ONLY this JSON shape:
 
 # ---------- endpoints ----------
 
+@app.get("/")
+def root():
+    return {"status": "ok", "service": "QueueStorm"}
+
+
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "QueueStorm Ticket Sorter"}
@@ -91,7 +99,7 @@ def sort_ticket(req: TicketRequest):
         user_msg += f"\nLocale: {req.locale}"
 
     response = client.messages.create(
-        model="claude-haiku-4-5-20251001",   # fast + cheap, well within 30s
+        model="claude-haiku-4-5-20251001",
         max_tokens=512,
         system=SYSTEM_PROMPT,
         messages=[{"role": "user", "content": user_msg}],
